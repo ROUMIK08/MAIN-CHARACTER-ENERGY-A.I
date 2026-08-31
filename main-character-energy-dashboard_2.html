@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Main Character Energy Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --black: #0a0907;
+    --black-deep: #060504;
+    --neutral: #cabfae;
+    --neutral-dim: #8a8175;
+    --champagne: #ecdcb4;
+    --gold: #e6bd76;
+    --gold-bright: #ffd98f;
+    --gold-dim: #8a6a34;
+    --blush: #e9c3c3;
+    --lavender: #c6b6e2;
+    --mint: #b3d9c3;
+    --glass: rgba(20,17,13,0.45);
+    --glass-border: rgba(230,189,118,0.18);
+    --arc-a: 20,18,14;
+    --arc-b: 10,9,7;
+    --breathe-scale: 1;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    width:100%; height:100%; overflow:hidden;
+    background:var(--black-deep);
+    font-family:'Manrope', sans-serif;
+    color:var(--neutral);
+    -webkit-font-smoothing:antialiased;
+  }
+  #bg{
+    position:fixed; inset:0; z-index:0;
+    background:
+      radial-gradient(ellipse 90% 70% at 50% 38%, rgba(var(--arc-a),0.9) 0%, rgba(6,5,4,1) 62%),
+      radial-gradient(ellipse 60% 50% at 80% 85%, rgba(var(--arc-b),0.5) 0%, transparent 70%),
+      var(--black-deep);
+    transition: background 3s ease;
+  }
+  #vignette{
+    position:fixed; inset:0; z-index:5; pointer-events:none;
+    background: radial-gradient(ellipse 120% 120% at 50% 50%, transparent 40%, rgba(0,0,0,0.55) 100%);
+  }
+  #grain{
+    position:fixed; inset:-50%; width:200%; height:200%; z-index:6; pointer-events:none;
+    opacity:0.05; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain-shift 8s steps(8) infinite;
+  }
+  @keyframes grain-shift{
+    0%,100%{ transform:translate(0,0); }
+    10%{ transform:translate(-2%,-3%); }
+    30%{ transform:translate(3%,2%); }
+    50%{ transform:translate(-1%,3%); }
+    70%{ transform:translate(2%,-2%); }
+    90%{ transform:translate(-3%,1%); }
+  }
+  #three-canvas{ position:fixed; inset:0; z-index:2; }
+  #glow-halo{
+    position:fixed; left:50%; top:46%; width:520px; height:520px; z-index:1;
+    transform:translate(-50%,-50%) scale(var(--breathe-scale));
+    background: radial-gradient(circle, rgba(255,217,143,0.20) 0%, rgba(230,189,118,0.08) 35%, transparent 70%);
+    filter: blur(18px);
+    pointer-events:none;
+    transition: transform 0.4s ease-out;
+  }
+
+  /* --- topbar --- */
+  #topbar{
+    position:fixed; top:0; left:0; right:0; z-index:20;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding: 34px 40px;
+    pointer-events:none;
+  }
+  .wordmark{
+    font-family:'Fraunces', serif; font-weight:400; font-style:italic;
+    font-size:15px; letter-spacing:0.06em; color:var(--champagne);
+    opacity:0.85;
+    pointer-events:auto;
+  }
+  .wordmark span{ color:var(--gold-dim); font-style:normal; font-family:'Manrope',sans-serif; font-size:10px; letter-spacing:0.22em; display:block; margin-top:3px; text-transform:uppercase;}
+  #arc-select{
+    pointer-events:auto; text-align:right;
+  }
+  #arc-select .label{
+    font-size:9px; letter-spacing:0.22em; text-transform:uppercase; color:var(--neutral-dim); margin-bottom:8px;
+  }
+  #arc-pills{ display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; max-width:280px; }
+  .arc-pill{
+    font-family:'Manrope',sans-serif; font-size:10.5px; letter-spacing:0.03em;
+    padding:6px 12px; border-radius:100px; border:1px solid rgba(230,189,118,0.14);
+    background:rgba(20,17,13,0.3); color:var(--neutral-dim); cursor:pointer;
+    transition: all 0.35s ease; white-space:nowrap;
+  }
+  .arc-pill:hover{ color:var(--champagne); border-color:rgba(230,189,118,0.4); }
+  .arc-pill.active{
+    color:var(--black-deep); background:linear-gradient(135deg, var(--gold-bright), var(--gold));
+    border-color:transparent; font-weight:600;
+  }
+
+  /* --- center prompt --- */
+  #center-hint{
+    position:fixed; left:50%; top:70%; transform:translate(-50%,0);
+    z-index:15; text-align:center; pointer-events:none;
+    transition:opacity 0.6s ease;
+  }
+  #center-hint .title{
+    font-family:'Fraunces', serif; font-weight:300; font-size:26px; color:var(--champagne);
+    letter-spacing:0.01em; margin-bottom:8px;
+  }
+  #center-hint .sub{
+    font-size:11.5px; letter-spacing:0.05em; color:var(--neutral-dim);
+  }
+  #center-hint .sub b{ color:var(--gold); font-weight:600; }
+
+  /* --- mode dock --- */
+  #dock{
+    position:fixed; bottom:34px; left:50%; transform:translateX(-50%);
+    z-index:20; display:flex; gap:8px; padding:8px;
+    background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:100px; backdrop-filter: blur(20px);
+    box-shadow:0 10px 40px rgba(0,0,0,0.4);
+  }
+  .mode-btn{
+    font-family:'Manrope',sans-serif; font-size:11.5px; font-weight:500;
+    padding:11px 18px; border-radius:100px; border:none; cursor:pointer;
+    background:transparent; color:var(--neutral-dim);
+    display:flex; align-items:center; gap:7px;
+    transition: all 0.4s cubic-bezier(.2,.8,.2,1);
+    letter-spacing:0.01em;
+  }
+  .mode-btn .dot{ width:6px; height:6px; border-radius:50%; background:currentColor; opacity:0.5;}
+  .mode-btn:hover{ color:var(--champagne); background:rgba(255,255,255,0.04); }
+  .mode-btn.active{
+    background:linear-gradient(135deg, rgba(255,217,143,0.16), rgba(230,189,118,0.08));
+    color:var(--gold-bright); box-shadow: inset 0 0 0 1px rgba(230,189,118,0.35);
+  }
+  .mode-btn.active .dot{ opacity:1; box-shadow:0 0 8px var(--gold-bright); }
+
+  /* --- context menu --- */
+  #ctx-menu{
+    position:fixed; z-index:100; display:none;
+    background:rgba(15,13,10,0.85); border:1px solid var(--glass-border);
+    border-radius:16px; padding:8px; backdrop-filter:blur(24px);
+    box-shadow:0 20px 60px rgba(0,0,0,0.6);
+    min-width:190px;
+    animation: menu-in 0.22s cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes menu-in{ from{opacity:0; transform:scale(0.94) translateY(4px);} to{opacity:1; transform:scale(1) translateY(0);} }
+  #ctx-menu .ctx-title{
+    font-size:9px; letter-spacing:0.18em; text-transform:uppercase; color:var(--neutral-dim);
+    padding:8px 12px 6px;
+  }
+  .ctx-item{
+    display:flex; align-items:center; gap:10px;
+    padding:9px 12px; border-radius:9px; cursor:pointer;
+    font-size:12.5px; color:var(--neutral); transition:all 0.2s ease;
+  }
+  .ctx-item:hover{ background:rgba(230,189,118,0.1); color:var(--gold-bright); }
+  .ctx-item .glyph{ width:16px; text-align:center; color:var(--gold); font-size:13px;}
+
+  /* --- chat panel --- */
+  #chat-wrap{
+    position:fixed; right:38px; bottom:112px; z-index:25;
+    width:380px; max-height:56vh;
+    display:flex; flex-direction:column;
+    background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:22px; backdrop-filter:blur(26px);
+    box-shadow:0 30px 80px rgba(0,0,0,0.55);
+    opacity:0; pointer-events:none; transform:translateY(16px) scale(0.98);
+    transition: all 0.4s cubic-bezier(.2,.8,.2,1);
+  }
+  #chat-wrap.open{ opacity:1; pointer-events:auto; transform:translateY(0) scale(1); }
+  #chat-head{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:16px 18px 12px; border-bottom:1px solid rgba(230,189,118,0.1);
+  }
+  #chat-head .h-title{ font-family:'Fraunces',serif; font-style:italic; font-size:14.5px; color:var(--champagne); }
+  #chat-head .h-mode{ font-size:9.5px; letter-spacing:0.14em; text-transform:uppercase; color:var(--gold-dim); margin-top:2px;}
+  #chat-close{ background:none; border:none; color:var(--neutral-dim); font-size:16px; cursor:pointer; padding:4px; }
+  #chat-close:hover{ color:var(--gold-bright); }
+  #chat-log{
+    flex:1; overflow-y:auto; padding:16px 18px; display:flex; flex-direction:column; gap:12px;
+    min-height:120px; max-height:340px;
+  }
+  #chat-log::-webkit-scrollbar{ width:4px; }
+  #chat-log::-webkit-scrollbar-thumb{ background:rgba(230,189,118,0.25); border-radius:10px; }
+  .msg{ font-size:13px; line-height:1.55; max-width:88%; padding:10px 14px; border-radius:14px; animation:msg-in 0.35s ease;}
+  @keyframes msg-in{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+  .msg.user{ align-self:flex-end; background:rgba(230,189,118,0.14); color:var(--champagne); border-bottom-right-radius:4px; }
+  .msg.ai{ align-self:flex-start; background:rgba(255,255,255,0.04); color:var(--neutral); border-bottom-left-radius:4px; font-family:'Fraunces', serif; font-weight:400; }
+  .msg.ai.thinking{ color:var(--neutral-dim); font-style:italic; }
+  #chat-input-row{ display:flex; gap:8px; padding:14px 16px 16px; border-top:1px solid rgba(230,189,118,0.1); }
+  #chat-input{
+    flex:1; background:rgba(255,255,255,0.04); border:1px solid rgba(230,189,118,0.15);
+    border-radius:100px; padding:11px 16px; color:var(--neutral); font-family:'Manrope',sans-serif; font-size:12.5px;
+    outline:none;
+  }
+  #chat-input:focus{ border-color:rgba(230,189,118,0.5); }
+  #chat-input::placeholder{ color:var(--neutral-dim); }
+  #chat-send{
+    width:38px; height:38px; border-radius:50%; border:none; cursor:pointer; flex-shrink:0;
+    background:linear-gradient(135deg, var(--gold-bright), var(--gold)); color:var(--black-deep);
+    font-size:14px; display:flex; align-items:center; justify-content:center;
+    transition: transform 0.2s ease;
+  }
+  #chat-send:hover{ transform:scale(1.08); }
+  #chat-send:active{ transform:scale(0.94); }
+
+  #reduced-note{ display:none; }
+  @media (prefers-reduced-motion: reduce){
+    #grain{ animation:none; }
+  }
+  @media (max-width: 720px){
+    #chat-wrap{ right:16px; left:16px; width:auto; bottom:100px; }
+    #topbar{ padding:22px 20px; }
+    #dock{ bottom:20px; padding:6px; gap:4px; }
+    .mode-btn{ padding:9px 12px; font-size:10px; }
+    .mode-btn span.label{ display:none; }
+    #center-hint{ top:66%; }
+    #center-hint .title{ font-size:20px; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="bg"></div>
+  <div id="glow-halo"></div>
+  <canvas id="three-canvas"></canvas>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+
+  <div id="topbar">
+    <div class="wordmark">Main Character Energy
+      <span>private control room</span>
+    </div>
+    <div id="arc-select">
+      <div class="label">current arc</div>
+      <div id="arc-pills"></div>
+    </div>
+  </div>
+
+  <div id="center-hint">
+    <div class="title">she's thinking</div>
+    <div class="sub">drag to spin her · click to talk · <b>right-click</b> to shapeshift</div>
+  </div>
+
+  <div id="ctx-menu">
+    <div class="ctx-title">become —</div>
+    <div class="ctx-item" data-shape="sphere"><span class="glyph">○</span>sphere</div>
+    <div class="ctx-item" data-shape="brain"><span class="glyph">✦</span>infinite brain <span style="margin-left:auto;font-size:9px;color:var(--neutral-dim)">default</span></div>
+    <div class="ctx-item" data-shape="infinity"><span class="glyph">∞</span>infinity</div>
+    <div class="ctx-item" data-shape="heart"><span class="glyph">♡</span>heart</div>
+    <div class="ctx-item" data-shape="star"><span class="glyph">✧</span>star</div>
+    <div class="ctx-item" data-shape="silhouette"><span class="glyph">☉</span>silhouette</div>
+    <div class="ctx-item" data-shape="glitch"><span class="glyph">≡</span>glitch form</div>
+    <div class="ctx-item" data-shape="sculpture"><span class="glyph">◈</span>abstract sculpture</div>
+  </div>
+
+  <div id="dock"></div>
+
+  <div id="chat-wrap">
+    <div id="chat-head">
+      <div>
+        <div class="h-title">talk to her</div>
+        <div class="h-mode" id="h-mode-label">Lock-In Mode</div>
+      </div>
+      <button id="chat-close">✕</button>
+    </div>
+    <div id="chat-log"></div>
+    <div id="chat-input-row">
+      <input id="chat-input" type="text" placeholder="say what's actually going on..." />
+      <button id="chat-send">↑</button>
+    </div>
+  </div>
+
+<script>
+/* =========================================================
+   MODES
+========================================================= */
+const MODES = {
+  hype: {
+    label:"Hype Mode", dot:"#ffd98f", glow:1.5, speed:1.5,
+    system: "You are the user's Main Character Energy AI in HYPE MODE. You are their hype-woman bestie who is also lowkey a genius. Be energetic, affirming, unapologetically main-character. Hype up whatever they share, reframe their life as an epic arc, use warm Gen-Z affection, keep it punchy — 2-4 sentences max. Never corporate, never generic."
+  },
+  reality: {
+    label:"Reality Check Mode", dot:"#c6b6e2", glow:0.9, speed:0.7,
+    system: "You are the user's Main Character Energy AI in REALITY CHECK MODE. Constructively roast them with love — call out avoidance, excuses, or self-sabotage directly but never cruelly. Ground them. Still deeply on their side. 2-4 sentences, sharp and honest, a little funny."
+  },
+  lore: {
+    label:"Lore Mode", dot:"#e9c3c3", glow:1.1, speed:1.0,
+    system: "You are the user's Main Character Energy AI in LORE MODE. Take whatever messy thought, event, or feeling they share and turn it into a clean, aesthetic 'lore dump' — like a beautifully written anime-episode-summary or character-development journal entry about their own life. Elegant, a little poetic, 3-5 sentences."
+  },
+  soft: {
+    label:"Soft Mode", dot:"#b3d9c3", glow:0.7, speed:0.5,
+    system: "You are the user's Main Character Energy AI in SOFT MODE. Be gentle, comforting, romanticizing of even their small or hard moments. Speak slowly and tenderly, like a warm voice memo at 2am. No hype, no advice-dumping unless asked — just presence and softness. 2-3 sentences."
+  },
+  lockin: {
+    label:"Lock-In Mode", dot:"#e6bd76", glow:1.0, speed:0.9,
+    system: "You are the user's Main Character Energy AI in LOCK-IN MODE. Be focused, clear, zero fluff. Help them cut through noise into the next concrete action. Short, structured, no emotional padding, no fluff — just clarity and momentum. 2-4 sentences, can use a short list."
+  }
+};
+let currentMode = 'lockin';
+
+const ARCS = [
+  {id:'lockin', label:'lock-in', a:'18,16,12', b:'12,10,8'},
+  {id:'healing', label:'healing', a:'22,18,20', b:'14,10,14'},
+  {id:'softlife', label:'soft life', a:'22,19,16', b:'16,12,14'},
+  {id:'chaos', label:'chaos era', a:'20,12,10', b:'14,6,6'},
+  {id:'peak', label:'main character peak', a:'26,20,10', b:'18,12,6'},
+];
+let currentArc = ARCS[0];
+
+/* =========================================================
+   THREE.JS — the living golden entity
+========================================================= */
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 9);
+
+const entityGroup = new THREE.Group();
+scene.add(entityGroup);
+
+const PARTICLE_COUNT = 3600;
+
+// soft circular glow sprite texture
+function makeSpriteTexture(){
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);
+  grad.addColorStop(0, 'rgba(255,247,222,1)');
+  grad.addColorStop(0.35, 'rgba(255,220,150,0.9)');
+  grad.addColorStop(1, 'rgba(255,190,100,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,size,size);
+  return new THREE.CanvasTexture(c);
+}
+const spriteTex = makeSpriteTexture();
+
+const geometry = new THREE.BufferGeometry();
+const positions = new Float32Array(PARTICLE_COUNT*3);
+const basePositions = new Float32Array(PARTICLE_COUNT*3); // current shape target
+const prevPositions = new Float32Array(PARTICLE_COUNT*3); // morph start
+const sizes = new Float32Array(PARTICLE_COUNT);
+const seeds = new Float32Array(PARTICLE_COUNT); // random offsets for jitter
+const colorMix = new Float32Array(PARTICLE_COUNT); // 0..1 brightness variance
+
+for(let i=0;i<PARTICLE_COUNT;i++){
+  seeds[i] = Math.random()*1000;
+  sizes[i] = 0.05 + Math.random()*0.11;
+  colorMix[i] = Math.random();
+}
+geometry.setAttribute('position', new THREE.BufferAttribute(positions,3));
+geometry.setAttribute('size', new THREE.BufferAttribute(sizes,1));
+geometry.setAttribute('colorMix', new THREE.BufferAttribute(colorMix,1));
+
+const vertexShader = `
+  attribute float size;
+  attribute float colorMix;
+  varying float vColorMix;
+  varying float vAlpha;
+  uniform float uPixelRatio;
+  void main(){
+    vColorMix = colorMix;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = size * 340.0 * uPixelRatio / -mv.z;
+    vAlpha = clamp(1.4 - (-mv.z / 14.0), 0.15, 1.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const fragmentShader = `
+  precision mediump float;
+  varying float vColorMix;
+  varying float vAlpha;
+  uniform sampler2D uTex;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform float uGlow;
+  void main(){
+    vec4 tex = texture2D(uTex, gl_PointCoord);
+    vec3 col = mix(uColorA, uColorB, vColorMix) * uGlow;
+    gl_FragColor = vec4(col, tex.a * vAlpha);
+  }
+`;
+
+const material = new THREE.ShaderMaterial({
+  uniforms:{
+    uTex:{ value: spriteTex },
+    uPixelRatio:{ value: Math.min(window.devicePixelRatio,2) },
+    uColorA:{ value: new THREE.Color(0xffdca0) },
+    uColorB:{ value: new THREE.Color(0xc98f3a) },
+    uGlow:{ value: 1.0 }
+  },
+  vertexShader, fragmentShader,
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
+});
+
+const points = new THREE.Points(geometry, material);
+entityGroup.add(points);
+
+/* ---------- shape generators (all return PARTICLE_COUNT * Vector3-ish flat array) ---------- */
+function fillArray(fn){
+  const arr = new Float32Array(PARTICLE_COUNT*3);
+  for(let i=0;i<PARTICLE_COUNT;i++){
+    const p = fn(i);
+    arr[i*3] = p[0]; arr[i*3+1] = p[1]; arr[i*3+2] = p[2];
+  }
+  return arr;
+}
+
+function shapeInfiniteBrain(){
+  // scattered discontinuous fragments forming a rough ellipsoid "consciousness" blob
+  return fillArray((i)=>{
+    const clusterCount = 26;
+    const cluster = i % clusterCount;
+    const clusterAngle = (cluster/clusterCount) * Math.PI * 2;
+    const clusterRadius = 1.5 + 0.6*Math.sin(cluster*2.1);
+    const cx = Math.cos(clusterAngle)*clusterRadius*0.9;
+    const cy = Math.sin(clusterAngle*1.3)*1.15;
+    const cz = Math.sin(clusterAngle)*clusterRadius*0.7;
+    const jitter = 0.55;
+    return [
+      cx + (Math.random()-0.5)*jitter,
+      cy + (Math.random()-0.5)*jitter,
+      cz + (Math.random()-0.5)*jitter
+    ];
+  });
+}
+
+function shapeSphere(){
+  return fillArray((i)=>{
+    const phi = Math.acos(1 - 2*(i+0.5)/PARTICLE_COUNT);
+    const theta = Math.PI*(1+Math.sqrt(5))*i;
+    const r = 1.9 + (Math.random()-0.5)*0.22;
+    return [
+      r*Math.sin(phi)*Math.cos(theta),
+      r*Math.sin(phi)*Math.sin(theta),
+      r*Math.cos(phi)
+    ];
+  });
+}
+
+function shapeInfinitySymbol(){
+  return fillArray((i)=>{
+    const t = Math.random()*Math.PI*2;
+    const scaleF = 2.1;
+    const denom = 1 + Math.sin(t)*Math.sin(t);
+    const x = scaleF*Math.cos(t)/denom;
+    const y = scaleF*Math.sin(t)*Math.cos(t)/denom;
+    const jitter = 0.14;
+    return [x+(Math.random()-0.5)*jitter, y+(Math.random()-0.5)*jitter, (Math.random()-0.5)*0.5];
+  });
+}
+
+function shapeHeart(){
+  return fillArray(()=>{
+    const t = Math.random()*Math.PI*2;
+    const x = 16*Math.pow(Math.sin(t),3);
+    const y = 13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t);
+    const s = 0.115;
+    const jitter = 0.16;
+    return [x*s+(Math.random()-0.5)*jitter, y*s+(Math.random()-0.5)*jitter, (Math.random()-0.5)*0.45];
+  });
+}
+
+function shapeStar(){
+  return fillArray(()=>{
+    const points5 = 5;
+    const k = Math.floor(Math.random()*points5*2);
+    const angle = (k/(points5*2))*Math.PI*2 - Math.PI/2;
+    const r = (k%2===0) ? 2.2 : 0.9;
+    const rr = r * (0.85+Math.random()*0.3);
+    const x = Math.cos(angle)*rr;
+    const y = Math.sin(angle)*rr;
+    return [x+(Math.random()-0.5)*0.18, y+(Math.random()-0.5)*0.18, (Math.random()-0.5)*0.5];
+  });
+}
+
+function shapeSilhouette(){
+  // simple standing human silhouette outline, sampled
+  return fillArray(()=>{
+    const r = Math.random();
+    let x,y;
+    if(r < 0.18){ // head
+      const a = Math.random()*Math.PI*2;
+      x = Math.cos(a)*0.45; y = 2.15 + Math.sin(a)*0.45;
+    } else if(r < 0.6){ // torso taper
+      y = (Math.random()*1.7) + 0.35;
+      const w = 0.85 - (y-0.35)/1.7*0.35;
+      x = (Math.random()-0.5)*2*w;
+    } else { // legs
+      y = (Math.random()*1.6) - 1.35;
+      const leg = Math.random()<0.5 ? -1:1;
+      x = leg*0.32 + (Math.random()-0.5)*0.28;
+    }
+    return [x, y, (Math.random()-0.5)*0.6];
+  });
+}
+
+function shapeGlitch(){
+  return fillArray((i)=>{
+    const phi = Math.acos(1 - 2*(i+0.5)/PARTICLE_COUNT);
+    const theta = Math.PI*(1+Math.sqrt(5))*i;
+    let r = 1.9;
+    let x = r*Math.sin(phi)*Math.cos(theta);
+    let y = r*Math.sin(phi)*Math.sin(theta);
+    let z = r*Math.cos(phi);
+    if(Math.random()<0.22){
+      const axis = Math.floor(Math.random()*3);
+      const shift = (Math.random()-0.5)*3.2;
+      if(axis===0) x += shift; else if(axis===1) y += shift; else z += shift;
+    }
+    return [x,y,z];
+  });
+}
+
+function shapeSculpture(){
+  return fillArray((i)=>{
+    const t = i*0.017;
+    const r = 1.6 + Math.sin(t*3.1)*0.7;
+    const x = Math.cos(t*2.3)*r;
+    const y = Math.sin(t*1.7)*1.9 + Math.sin(t*5.1)*0.3;
+    const z = Math.sin(t*2.9)*r*0.8;
+    return [x + (Math.random()-0.5)*0.2, y+(Math.random()-0.5)*0.2, z+(Math.random()-0.5)*0.2];
+  });
+}
+
+const SHAPES = {
+  brain: shapeInfiniteBrain, sphere: shapeSphere, infinity: shapeInfinitySymbol,
+  heart: shapeHeart, star: shapeStar, silhouette: shapeSilhouette,
+  glitch: shapeGlitch, sculpture: shapeSculpture
+};
+
+let targetShapeArr = shapeInfiniteBrain();
+basePositions.set(targetShapeArr);
+positions.set(targetShapeArr);
+prevPositions.set(targetShapeArr);
+let morphT = 1; // 1 = settled, 0 = just started morphing
+let morphDuration = 1.0;
+let morphStartTime = 0;
+const clock = new THREE.Clock();
+
+function morphTo(shapeName){
+  const fn = SHAPES[shapeName];
+  if(!fn) return;
+  prevPositions.set(positions); // morph starts from current displayed positions
+  targetShapeArr = fn();
+  basePositions.set(targetShapeArr);
+  morphStartTime = clock.getElapsedTime();
+  morphT = 0;
+  document.getElementById('center-hint').style.opacity = '0';
+}
+
+// lighting glow via additive material already handled; add ambient point light for subtle depth (not required for points but harmless)
+scene.add(new THREE.AmbientLight(0xffffff, 0.2));
+
+/* drag-to-rotate state — declared here so the animate() loop (called below) can read them safely */
+let dragging = false;
+let dragMoved = false;
+let lastX = 0, lastY = 0;
+let userRotY = 0, userRotX = 0;
+let velY = 0, velX = 0;
+const ROT_SENS = 0.008;
+const MAX_TILT = 1.1; // clamp vertical tilt so it never flips upside down
+
+/* ---------- interaction state ---------- */
+let listening = false;   // pulses softly
+let thinking = false;    // active AI response generation
+let entityGlowTarget = 1.0;
+let entityGlowCurrent = 1.0;
+let breatheSpeed = 0.55;
+let breatheAmp = 0.14;
+let floatSpeed = 0.4;
+let floatAmp = 0.35;
+
+function setModeVisuals(modeKey){
+  const m = MODES[modeKey];
+  entityGlowTarget = m.glow;
+  breatheSpeed = 0.5 * m.speed;
+  material.uniforms.uColorA.value.set(0xffdca0);
+  material.uniforms.uColorB.value.set(0xc98f3a);
+}
+
+/* ---------- animation loop ---------- */
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // morph progress
+  if(morphT < 1){
+    const elapsed = t - morphStartTime;
+    morphT = Math.min(1, elapsed / morphDuration);
+    const ease = 1 - Math.pow(1-morphT, 3); // ease-out cubic
+    for(let i=0;i<PARTICLE_COUNT;i++){
+      const idx = i*3;
+      positions[idx]   = prevPositions[idx]   + (basePositions[idx]   - prevPositions[idx])   * ease;
+      positions[idx+1] = prevPositions[idx+1] + (basePositions[idx+1] - prevPositions[idx+1]) * ease;
+      positions[idx+2] = prevPositions[idx+2] + (basePositions[idx+2] - prevPositions[idx+2]) * ease;
+    }
+    geometry.attributes.position.needsUpdate = true;
+    if(morphT>=1){ setTimeout(()=>{ document.getElementById('center-hint').style.opacity = '0.75'; }, 400); }
+  } else {
+    // idle shimmer: tiny per-particle jitter around settled shape
+    for(let i=0;i<PARTICLE_COUNT;i++){
+      const idx = i*3;
+      const s = seeds[i];
+      const jx = Math.sin(t*0.6 + s)*0.02;
+      const jy = Math.cos(t*0.5 + s*1.3)*0.02;
+      const jz = Math.sin(t*0.4 + s*0.7)*0.02;
+      positions[idx]   = basePositions[idx]   + jx;
+      positions[idx+1] = basePositions[idx+1] + jy;
+      positions[idx+2] = basePositions[idx+2] + jz;
+    }
+    geometry.attributes.position.needsUpdate = true;
+  }
+
+  // breathing (scale) + floating (position)
+  let breathePulse = Math.sin(t*breatheSpeed) * breatheAmp;
+  let listenPulse = listening ? Math.sin(t*3.4)*0.05 : 0;
+  let thinkPulse = thinking ? (Math.sin(t*5.2)*0.06 + 0.04) : 0;
+  const scale = 1 + breathePulse + listenPulse + thinkPulse;
+  entityGroup.scale.set(scale, scale, scale);
+  entityGroup.position.y = Math.sin(t*floatSpeed) * floatAmp;
+
+  // inertia: keep gently spinning after a drag release, decaying over time
+  if(!dragging){
+    userRotY += velY;
+    userRotX = Math.max(-MAX_TILT, Math.min(MAX_TILT, userRotX + velX));
+    velY *= 0.94;
+    velX *= 0.94;
+  }
+  entityGroup.rotation.y = t*0.06 + userRotY;
+  entityGroup.rotation.x = userRotX;
+
+  // glow ease
+  entityGlowCurrent += (entityGlowTarget - entityGlowCurrent) * 0.04;
+  material.uniforms.uGlow.value = entityGlowCurrent + (thinking? Math.sin(t*6)*0.15:0) + (listening? Math.sin(t*3.4)*0.1:0);
+
+  // sync CSS halo with breathing
+  document.documentElement.style.setProperty('--breathe-scale', scale.toFixed(3));
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* =========================================================
+   CONTEXT MENU (right-click morph)
+========================================================= */
+const ctxMenu = document.getElementById('ctx-menu');
+canvas.addEventListener('contextmenu', (e)=>{
+  e.preventDefault();
+  ctxMenu.style.display = 'block';
+  const mw = 210, mh = 340;
+  let x = e.clientX, y = e.clientY;
+  if(x + mw > window.innerWidth) x = window.innerWidth - mw - 10;
+  if(y + mh > window.innerHeight) y = window.innerHeight - mh - 10;
+  ctxMenu.style.left = x + 'px';
+  ctxMenu.style.top = y + 'px';
+});
+document.addEventListener('click', (e)=>{
+  if(!ctxMenu.contains(e.target)) ctxMenu.style.display = 'none';
+});
+ctxMenu.querySelectorAll('.ctx-item').forEach(item=>{
+  item.addEventListener('click', ()=>{
+    morphTo(item.dataset.shape);
+    ctxMenu.style.display = 'none';
+  });
+});
+
+/* =========================================================
+   360° DRAG-TO-ROTATE (mouse + touch)
+========================================================= */
+function dragStart(x,y){
+  dragging = true; dragMoved = false;
+  lastX = x; lastY = y;
+  velY = 0; velX = 0;
+}
+function dragMove(x,y){
+  if(!dragging) return;
+  const dx = x - lastX;
+  const dy = y - lastY;
+  if(Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+  userRotY += dx * ROT_SENS;
+  userRotX = Math.max(-MAX_TILT, Math.min(MAX_TILT, userRotX + dy * ROT_SENS));
+  velY = dx * ROT_SENS;
+  velX = dy * ROT_SENS;
+  lastX = x; lastY = y;
+  canvas.style.cursor = 'grabbing';
+}
+function dragEnd(){
+  dragging = false;
+  canvas.style.cursor = 'grab';
+  if(!dragMoved) openChat(); // treat as a plain click
+}
+
+canvas.style.cursor = 'grab';
+canvas.addEventListener('mousedown', (e)=>{ if(e.button===0) dragStart(e.clientX, e.clientY); });
+window.addEventListener('mousemove', (e)=>{ if(dragging) dragMove(e.clientX, e.clientY); });
+window.addEventListener('mouseup', ()=>{ if(dragging) dragEnd(); });
+
+canvas.addEventListener('touchstart', (e)=>{
+  const t = e.touches[0];
+  dragStart(t.clientX, t.clientY);
+}, {passive:true});
+window.addEventListener('touchmove', (e)=>{
+  if(!dragging) return;
+  const t = e.touches[0];
+  dragMove(t.clientX, t.clientY);
+}, {passive:true});
+window.addEventListener('touchend', ()=>{ if(dragging) dragEnd(); });
+
+/* =========================================================
+   ARC SELECTOR
+========================================================= */
+const arcPillsEl = document.getElementById('arc-pills');
+ARCS.forEach(arc=>{
+  const el = document.createElement('div');
+  el.className = 'arc-pill' + (arc.id===currentArc.id ? ' active':'');
+  el.textContent = arc.label;
+  el.addEventListener('click', ()=>{
+    currentArc = arc;
+    document.documentElement.style.setProperty('--arc-a', arc.a);
+    document.documentElement.style.setProperty('--arc-b', arc.b);
+    [...arcPillsEl.children].forEach(c=>c.classList.remove('active'));
+    el.classList.add('active');
+  });
+  arcPillsEl.appendChild(el);
+});
+
+/* =========================================================
+   MODE DOCK
+========================================================= */
+const dockEl = document.getElementById('dock');
+Object.entries(MODES).forEach(([key,m])=>{
+  const btn = document.createElement('button');
+  btn.className = 'mode-btn' + (key===currentMode?' active':'');
+  btn.innerHTML = `<span class="dot" style="color:${m.dot}"></span><span class="label">${m.label.replace(' Mode','')}</span>`;
+  btn.addEventListener('click', ()=>{
+    currentMode = key;
+    [...dockEl.children].forEach(c=>c.classList.remove('active'));
+    btn.classList.add('active');
+    setModeVisuals(key);
+    document.getElementById('h-mode-label').textContent = m.label;
+  });
+  dockEl.appendChild(btn);
+});
+setModeVisuals(currentMode);
+
+/* =========================================================
+   CHAT PANEL + API CALL
+========================================================= */
+const chatWrap = document.getElementById('chat-wrap');
+const chatLog = document.getElementById('chat-log');
+const chatInput = document.getElementById('chat-input');
+const chatSend = document.getElementById('chat-send');
+const centerHint = document.getElementById('center-hint');
+
+function openChat(){
+  chatWrap.classList.add('open');
+  centerHint.style.opacity = '0';
+  if(chatLog.children.length === 0){
+    addMessage('ai', greetingFor(currentMode));
+  }
+  chatInput.focus();
+}
+document.getElementById('chat-close').addEventListener('click', ()=>{
+  chatWrap.classList.remove('open');
+  centerHint.style.opacity = '0.75';
+});
+
+function greetingFor(modeKey){
+  const greetings = {
+    hype: "okay wait — i felt you click in. what are we hyping today?",
+    reality: "sit down. what's actually going on, no spiral edition.",
+    lore: "give me the messy version. i'll turn it into lore.",
+    soft: "hi, love. i'm right here. what's on your heart?",
+    lockin: "locked in. what's the one thing we're moving today?"
+  };
+  return greetings[modeKey] || "i'm listening.";
+}
+
+function addMessage(role, text){
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  el.textContent = text;
+  chatLog.appendChild(el);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  return el;
+}
+
+async function sendMessage(){
+  const text = chatInput.value.trim();
+  if(!text) return;
+  addMessage('user', text);
+  chatInput.value = '';
+  listening = true;
+  setTimeout(()=>{ listening = false; }, 700);
+
+  const thinkingEl = addMessage('ai thinking', '…thinking in your arc…');
+  thinking = true;
+
+  try{
+    const history = [...chatLog.querySelectorAll('.msg')]
+      .filter(m=>!m.classList.contains('thinking'))
+      .slice(-10)
+      .map(m=>({
+        role: m.classList.contains('user') ? 'user':'assistant',
+        content: m.textContent
+      }));
+
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        system: MODES[currentMode].system + ` Current arc: ${currentArc.label}.`,
+        messages: [...history]
+      })
+    });
+    const data = await response.json();
+    let reply = "...";
+    if(data && data.content){
+      reply = data.content.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim() || "...";
+    }
+    thinkingEl.remove();
+    addMessage('ai', reply);
+  } catch(err){
+    thinkingEl.remove();
+    addMessage('ai', "signal glitched for a second — say that again?");
+  } finally {
+    thinking = false;
+  }
+}
+chatSend.addEventListener('click', sendMessage);
+chatInput.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter') sendMessage();
+  else listening = true;
+});
+chatInput.addEventListener('blur', ()=>{ listening = false; });
+
+/* subtle center hint fade-in on load */
+setTimeout(()=>{ centerHint.style.opacity = '0.75'; }, 1400);
+</script>
+</body>
+</html>
